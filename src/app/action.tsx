@@ -10,9 +10,8 @@ import { z } from 'zod';
 import { StocksSkeleton } from '@/components/llm-stocks/stocks-skeleton';
 import Recommendations from '@/components/recommendations';
 import { openai, searchDocs, supabase } from "@/lib/db";
-import BookingForm from "@/components/booking-form";
 
-async function submitBookingState() {
+async function submitBookingState(restaurantName: string) {
   'use server';
 
   const aiState = getMutableAIState<typeof AI>();
@@ -24,7 +23,7 @@ async function submitBookingState() {
   const reply = createStreamableUI(<BotMessage>{spinner}</BotMessage>);
 
   reply.done(<BotCard>
-    <div>Takk for Booking hos Maximus Trattoria 😋. Er det noe
+    <div>Takk for Booking hos {restaurantName} 😋 Er det noe
       annet du lurer på?</div>
   </BotCard>);
 
@@ -46,6 +45,7 @@ async function submitUserMessage(content: string) {
   // Search for relevant docs
   const context = await searchDocs(content);
 
+  console.log("context", context.length)
   aiState.update([...aiState.get(), {
     role: 'user', content,
   }]);
@@ -74,9 +74,10 @@ Context: <context> ${context} </context>
     }))],
     functions: [{
       name: 'get_recommendations',
-      description: 'List three recommendations based on the context.',
+      description: 'Create three recommendations based on the context.',
       parameters: z.object({
         title: z.string().describe('Short response to the user in the users language'),
+        suggestions: z.array(z.string().describe('Suggestions for followup questions')),
         recommendations: z.array(z.object({
           docId: z.string().describe('The value of <doc_id>'),
           summary: z.string().describe('Short summary of the recommended place in the user language. Max 4 sentences.'),
@@ -102,7 +103,9 @@ Context: <context> ${context} </context>
     };
 
     reply.update(<BotMessage>
-      <MarkdownWithLink content={content} />
+      <div className="bg-peach p-4 rounded-md font-normal text-gray-900">
+        <MarkdownWithLink content={content}/>
+      </div>
     </BotMessage>);
     if (isFinal) {
       reply.done();
@@ -110,7 +113,7 @@ Context: <context> ${context} </context>
     }
   });
 
-  completion.onFunctionCall('get_recommendations', async ({ recommendations, title }) => {
+  completion.onFunctionCall('get_recommendations', async ({ recommendations, title, suggestions }) => {
     reply.update(<BotCard>
       <StocksSkeleton />
     </BotCard>);
